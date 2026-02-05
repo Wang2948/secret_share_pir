@@ -20,12 +20,6 @@ import (
 // 节点数和最长路径长度
 var nodenum = int(1488)
 var path_max_length = int(160)
-
-// 3个服务器内的数据
-// var data []byte
-// var data1_1 []byte
-// var data1_2 []byte
-// var data1_3 []byte
 var hints_length = int(480)
 
 type SSMapClient struct {
@@ -34,17 +28,9 @@ type SSMapClient struct {
 
 	setSize int
 
-	hints      []Row
-	nHints     int
-	randSource *rand.Rand
-	//names are not incredibly descriptive of actual roles, left as is from checklist impl
-	//idxToSetIdx stores permutation
-	//setIdxToIdx stores inverse permutation (for updates)
-	//idxToSetIdx[i][j] = p_i (j)
-	//setIdxToIdx[i][j] = p_i^(-1) (j)
-	//first array indexes permutation, second indexes either the perm or its inverse
-	//note setIdxToIdx is only necessary/helpful in the updatable case
-
+	hints       []Row
+	nHints      int
+	randSource  *rand.Rand
 	idxToSetIdx [][]uint32
 	setIdxToIdx [][]uint32
 
@@ -69,20 +55,11 @@ type Config struct {
 }
 
 func TestSSMap(t *testing.T) {
-	// // path_id := node_to_path(12, 21)
-	// converter, err := NewNodeConverter("../graph/output_paths.json")
-	// if err != nil {
-
-	// }
-
-	// // 2. 基本查询
-	// id, err := converter.IndexToID(0)
-	// if err != nil {
-
-	// }
-	// fmt.Printf("索引0对应的ID: %s\n", id)
-	test_datasize := 200
+	//不同的服务器数，数量为1的时候的singlepass方案，分1，2，3测试
 	test_sever_num := 2
+	//不同的节点数
+	test_size_arr := [5]int{200, 500, 800, 1100, 1488}
+
 	fileplain := "../graph/mapdatav2.bin"
 	file1path1 := "../graph/sharemapv21_1.bin"
 	file1path2 := "../graph/sharemapv21_2.bin"
@@ -95,174 +72,204 @@ func TestSSMap(t *testing.T) {
 	var data1_1 []byte
 	var data1_2 []byte
 	var data1_3 []byte
-	if test_sever_num >= 2 {
-		if test_datasize == 1488 {
-			part1, err := os.Open(file1path1)
-			part2, err := os.Open(file1path2)
-			part3, err := os.Open(file1path3)
-			data1_1, err = io.ReadAll(part1)
-			data1_2, err = io.ReadAll(part2)
-			data1_3, err = io.ReadAll(part3)
-			if err != nil {
-				return
-			}
-		} else {
+	for i := 0; i <= 4; i++ {
+		test_datasize := test_size_arr[i]
+		if test_sever_num >= 2 {
 			nodenum = test_datasize
 			data1_1 = ReadCube(file1path1, test_datasize, test_datasize, 480)
 			fmt.Print(len(data1_1))
 			data1_2 = ReadCube(file1path2, test_datasize, test_datasize, 480)
 			data1_3 = ReadCube(file1path3, test_datasize, test_datasize, 480)
+		} else {
+			data1_1 = ReadCube(fileplain, test_datasize, test_datasize, 320)
+			hints_length = 320
+			nodenum = test_datasize
 		}
-	} else {
-		data1_1 = ReadCube(fileplain, test_datasize, test_datasize, 320)
-		hints_length = 320
-		nodenum = test_datasize
-	}
 
-	var elapsed0 time.Duration
-	if test_sever_num == 3 {
-		start0 := time.Now()
-		ssclient.init_ssmclient(data1_1)
-		elapsed0 = time.Since(start0)
-		ssclient2.init_ssmclient(data1_2)
-		ssclient3.init_ssmclient(data1_3)
-	} else if test_sever_num == 2 {
-		start0 := time.Now()
-		ssclient.init_ssmclient(data1_1)
-		elapsed0 = time.Since(start0)
-		ssclient2.init_ssmclient(data1_2)
-	} else if test_sever_num == 1 {
-		start0 := time.Now()
-		ssclient.init_ssmclient(data1_1)
-		elapsed0 = time.Since(start0)
-	}
+		var elapsed0 time.Duration
+		if test_sever_num == 3 {
+			start0 := time.Now()
+			ssclient.init_ssmclient(data1_1)
+			ssclient2.init_ssmclient(data1_2)
+			ssclient3.init_ssmclient(data1_3)
+			elapsed0 = time.Since(start0)
+		} else if test_sever_num == 2 {
+			start0 := time.Now()
+			ssclient.init_ssmclient(data1_1)
+			ssclient2.init_ssmclient(data1_2)
+			elapsed0 = time.Since(start0)
+		} else if test_sever_num == 1 {
+			start0 := time.Now()
+			ssclient.init_ssmclient(data1_1)
+			elapsed0 = time.Since(start0)
+		}
 
-	// start := time.Now()
-	if test_sever_num == 3 {
-		// for i := 0; i <= 1000; i++ {
-		// 	path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
-		// 	fmt.Print(path_id)
-		// 	result_part1 := ssclient.query_ssmdata(path_id, data1_1)
-		// 	// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
-		// 	// fmt.Println(result_part1)
-		// 	// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
-		// 	result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
-		// 	// fmt.Printf("验证第%d组查询结果: %v\n", 2, bytes.Equal(result_part2, data1_2[path_id*480:(path_id+1)*480]))
-		// 	// fmt.Println(result_part2)
-		// 	result_part3 := ssclient3.query_ssmdata(path_id, data1_3)
-		// 	// fmt.Printf("验证第%d组查询结果: %v\n", 3, bytes.Equal(result_part3, data1_3[path_id*480:(path_id+1)*480]))
+		// start := time.Now()
 
-		// 	result_final := get_map_secret(result_part1, result_part2, result_part3)
-		// 	// fmt.Println(result_part3)
-		// 	fmt.Print(convertToSlice(result_final))
-
-		// }
-		//更新测试，查询测试时注释
-		loopCounts := [6]int{10, 50, 100, 120, 150, 200}
-		for i := 0; i < len(loopCounts); i++ {
-			currentCount := loopCounts[i]
-			updatestart := time.Now()
-			for i := 0; i <= currentCount; i++ {
-				randomArray := generateRandomInt16Array(160, 0, 1488)
-				// fmt.Print(randomArray)
+		if test_sever_num == 3 {
+			//3个服务器组的查询时间
+			query_3_start := time.Now()
+			for i := 0; i <= 1000; i++ {
 				path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
-				newdata1, newdata2, newdata3 := get_map_share(randomArray)
-				ssclient.update_ssmdata(path_id, data1_1, newdata1)
-				ssclient2.update_ssmdata(path_id, data1_2, newdata2)
-				ssclient3.update_ssmdata(path_id, data1_3, newdata3)
-				// result_part1 := ssclient.query_ssmdata(path_id, data1_1)
-				// result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
-				// result_part3 := ssclient3.query_ssmdata(path_id, data1_3)
-				// result_final := get_map_secret(result_part1, result_part2, result_part3)
+				// fmt.Print(path_id)
+				result_part1 := ssclient.query_ssmdata(path_id, data1_1)
+				// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
+				// fmt.Println(result_part1)
+				// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
+				result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
+				// fmt.Printf("验证第%d组查询结果: %v\n", 2, bytes.Equal(result_part2, data1_2[path_id*480:(path_id+1)*480]))
+				// fmt.Println(result_part2)
+				result_part3 := ssclient3.query_ssmdata(path_id, data1_3)
+				// fmt.Printf("验证第%d组查询结果: %v\n", 3, bytes.Equal(result_part3, data1_3[path_id*480:(path_id+1)*480]))
+
+				get_map_secret(result_part1, result_part2, result_part3)
+				// fmt.Println(result_part3)
+				// fmt.Print(convertToSlice(result_final))
+
+			}
+			query_3_elapsed := time.Since(query_3_start)
+			fmt.Printf("\n当前节点数%dquery毫秒: %.3f ms\n", nodenum, float64(query_3_elapsed.Nanoseconds())/1000000000)
+			fmt.Printf("\n单个客户端初始化时间: %.3f ms\n", float64(elapsed0.Milliseconds()))
+			// fmt.Printf("单次毫秒: %.3f ms\n", float64(elapsed.Milliseconds())/1000)
+			fmt.Printf("服务器存储数据大小：%dB", len(data1_1))
+
+			//更新测试
+			loopCounts := [6]int{10, 50, 100, 120, 150, 200}
+			
+			for i := 0; i < len(loopCounts); i++ {
+				var totaltime time.Duration
+				currentCount := loopCounts[i]
+				updatestart := time.Now()
+				for i := 0; i <= currentCount; i++ {
+					randomArray := generateRandomInt16Array(160, 0, 1488)
+					// fmt.Print(randomArray)
+					path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
+					newdata1, newdata2, newdata3 := get_map_share(randomArray)
+					start1 := time.Now()
+					ssclient.update_ssmdata(path_id, data1_1, newdata1)
+					ssclient2.update_ssmdata(path_id, data1_2, newdata2)
+					ssclient3.update_ssmdata(path_id, data1_3, newdata3)
+					elapsed1 := time.Since(start1)
+                    totaltime += elapsed1
+					// result_part1 := ssclient.query_ssmdata(path_id, data1_1)
+					// result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
+					// result_part3 := ssclient3.query_ssmdata(path_id, data1_3)
+					// result_final := get_map_secret(result_part1, result_part2, result_part3)
+					// fmt.Print(convertToSlice(result_final))
+				}
+				updateelapsed := time.Since(updatestart)
+				fmt.Printf("\n当前更新次数%d当前节点数%dupdate毫秒: %.3f ms\n", currentCount, nodenum, float64(updateelapsed.Nanoseconds())/1000000)
+				fmt.Printf("\n单次更新毫秒: %.3f ms\n", currentCount, nodenum, float64(totaltime.Nanoseconds())/1000000*currentCount)
+			}
+		} else if test_sever_num == 2 {
+			query_2_start := time.Now()
+			for i := 0; i <= 1000; i++ {
+				path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
+				// fmt.Print(path_id)
+				result_part1 := ssclient.query_ssmdata(path_id, data1_1)
+				// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
+				// fmt.Println(result_part1)
+				// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
+				result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
+				get_map_secret_k(result_part1, result_part2)
+				// fmt.Println(result_part3)
+				// fmt.Print(convertToSlice(result_final))
+				// fmt.Print(filterInt16Array(convertToSlice(result_final)))
+
+			}
+			query_2_elapsed := time.Since(query_2_start)
+			fmt.Printf("\n当前节点数%dquery毫秒: %.3f ms\n", nodenum, float64(query_2_elapsed.Nanoseconds())/1000000000)
+			fmt.Printf("\n单个客户端初始化时间: %.3f ms\n", float64(elapsed0.Milliseconds()))
+			// fmt.Printf("单次毫秒: %.3f ms\n", float64(elapsed.Milliseconds())/1000)
+			fmt.Printf("服务器存储数据大小：%dB", len(data1_1))
+			var (
+				totalLoop1Time time.Duration
+				totalLoop2Time time.Duration
+				totalCalls     int
+			)
+			for i := 0; i <= 1000; i++ {
+				path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
+				// fmt.Print(path_id)
+				result_part1, loop1Time, loop2Time := ssclient.query_ssmdata_part(path_id, data1_1)
+				totalLoop1Time += loop1Time
+				totalLoop2Time += loop2Time
+				totalCalls++
+				// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
+				// fmt.Println(result_part1)
+				// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
+				result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
+				get_map_secret_k(result_part1, result_part2)
+				// fmt.Println(result_part3)
+				// fmt.Print(convertToSlice(result_final))
+				// fmt.Print(filterInt16Array(convertToSlice(result_final)))
+
+			}
+			fmt.Printf("\n=== 调用方统计 ===\n")
+			fmt.Printf("总调用次数: %d\n", totalCalls)
+			fmt.Printf("循环1总时间: %v\n", totalLoop1Time)
+			fmt.Printf("循环2总时间: %v\n", totalLoop2Time)
+			if totalCalls > 0 {
+				fmt.Printf("循环1平均: %v\n", totalLoop1Time/time.Duration(totalCalls))
+				fmt.Printf("循环2平均: %v\n", totalLoop2Time/time.Duration(totalCalls))
+				fmt.Printf("循环1占比: %.1f%%\n",
+					float64(totalLoop1Time)/float64(totalLoop1Time+totalLoop2Time)*100)
+			}
+			var node_arr []int16
+			node_arr = append(node_arr, int16(rand.Intn(nodenum)))
+			node_arr = append(node_arr, int16(rand.Intn(nodenum)))
+			fmt.Print(node_arr)
+			for i := 0; i <= 2; i++ {
+				node_arr = InsertAtInPlace(node_arr, 1, int16(rand.Intn(nodenum)))
+				length := len(node_arr)
+				var final_path []int16
+				cplxstart := time.Now()
+				for i := 0; i <= length-2; i++ {
+					for j := 0; j <= 1000; j++ {
+						path_id := node_to_path(int(node_arr[i]), int(node_arr[i+1]))
+						// fmt.Print(path_id)
+						result_part1 := ssclient.query_ssmdata(path_id, data1_1)
+						// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
+						// fmt.Println(result_part1)
+						// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
+						result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
+
+						result_final := get_map_secret_k(result_part1, result_part2)
+						// fmt.Println(result_part3)
+						// fmt.Print(convertToSlice(result_final))
+						final_path = append(final_path, filterInt16Array(convertToSlice(result_final))...)
+						// fmt.Print(filterInt16Array(convertToSlice(result_final)))
+						// fmt.Print(final_path)
+					}
+				}
+				fmt.Printf("nodenum%d当前节点集：%d,途径节点数：%d", nodenum, node_arr, i+1)
+				cplxelapsed := time.Since(cplxstart)
+				fmt.Printf("\ncplxquery毫秒: %.3f ms\n", float64(cplxelapsed.Nanoseconds())/1000000000)
+
+			}
+		} else if test_sever_num == 1 {
+			query_1_start := time.Now()
+			for i := 0; i <= 1000; i++ {
+				path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
+				// fmt.Print(path_id)
+				ssclient.query_ssmdata(path_id, data1_1)
+				// result_final := result_part1
+				// fmt.Println(result_part3)
 				// fmt.Print(convertToSlice(result_final))
 			}
-			updateelapsed := time.Since(updatestart)
-			fmt.Printf("\n当前更新次数%d当前节点数%dupdate毫秒: %.3f ms\n", currentCount, nodenum, float64(updateelapsed.Milliseconds()))
+			query_1_elapsed := time.Since(query_1_start)
+			fmt.Printf("\n当前节点数%dquery毫秒: %.3f ms\n", nodenum, float64(query_1_elapsed.Nanoseconds())/1000000000)
+			fmt.Printf("\n单个客户端初始化时间: %.3f ms\n", float64(elapsed0.Milliseconds()))
+			// fmt.Printf("单次毫秒: %.3f ms\n", float64(elapsed.Milliseconds())/1000)
+			fmt.Printf("服务器存储数据大小：%dB", len(data1_1))
 		}
-	} else if test_sever_num == 2 {
-		// for i := 0; i <= 1000; i++ {
-		// 	path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
-		// 	fmt.Print(path_id)
-		// 	result_part1 := ssclient.query_ssmdata(path_id, data1_1)
-		// 	// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
-		// 	// fmt.Println(result_part1)
-		// 	// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
-		// 	result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
 
-		// 	result_final := get_map_secret_k(result_part1, result_part2)
-		// 	// fmt.Println(result_part3)
-		// 	fmt.Print(convertToSlice(result_final))
-		// 	fmt.Print(filterInt16Array(convertToSlice(result_final)))
-
-		// }
-		var node_arr []int16
-		node_arr = append(node_arr, int16(rand.Intn(nodenum)))
-		node_arr = append(node_arr, int16(rand.Intn(nodenum)))
-		fmt.Print(node_arr)
-		for i := 0; i <= 2; i++ {
-			node_arr = InsertAtInPlace(node_arr, 1, int16(rand.Intn(nodenum)))
-
-			length := len(node_arr)
-			var final_path []int16
-			cplxstart := time.Now()
-			for i := 0; i <= length-2; i++ {
-				for j := 0; j <= 1000; j++ {
-					path_id := node_to_path(int(node_arr[i]), int(node_arr[i+1]))
-					// fmt.Print(path_id)
-					result_part1 := ssclient.query_ssmdata(path_id, data1_1)
-					// fmt.Printf("验证第%d组查询结果: %v\n", 1, bytes.Equal(result_part1, data1_1[path_id*480:(path_id+1)*480]))
-					// fmt.Println(result_part1)
-					// fmt.Print(data1_1[path_id*480 : (path_id+1)*480])
-					result_part2 := ssclient2.query_ssmdata(path_id, data1_2)
-
-					result_final := get_map_secret_k(result_part1, result_part2)
-					// fmt.Println(result_part3)
-					// fmt.Print(convertToSlice(result_final))
-					final_path = append(final_path, filterInt16Array(convertToSlice(result_final))...)
-					// fmt.Print(filterInt16Array(convertToSlice(result_final)))
-					// fmt.Print(final_path)
-				}
-			}
-			fmt.Printf("nodenum%d当前节点集：%d,途径节点数：%d", nodenum, node_arr, i+1)
-			cplxelapsed := time.Since(cplxstart)
-			fmt.Printf("\ncplxquery毫秒: %.3f ms\n", float64(cplxelapsed.Milliseconds())/1000)
-
-		}
-	} else if test_sever_num == 1 {
-		for i := 0; i <= 1000; i++ {
-			path_id := node_to_path(rand.Intn(nodenum), rand.Intn(nodenum))
-			fmt.Print(path_id)
-			result_part1 := ssclient.query_ssmdata(path_id, data1_1)
-			result_final := result_part1
-			// fmt.Println(result_part3)
-			fmt.Print(convertToSlice(result_final))
-		}
+		fmt.Printf("\n当前节点数：%d", test_datasize)
+		fmt.Printf("\n当服务器数：%d", test_sever_num)
+		// fmt.Printf("\n1000次执行耗时: %v\n", elapsed)
+		fmt.Printf("\n单个客户端初始化时间: %.3f ms\n", float64(elapsed0.Milliseconds()))
+		// fmt.Printf("单次毫秒: %.3f ms\n", float64(elapsed.Milliseconds())/1000)
+		fmt.Printf("服务器存储数据大小：%dB", len(data1_1))
 	}
-	// elapsed := time.Since(start)
-	// 或者使用：elapsed := time.Now().Sub(start)
-	fmt.Printf("\n当前节点数：%d", test_datasize)
-	fmt.Printf("\n当服务器数：%d", test_sever_num)
-	// fmt.Printf("\n1000次执行耗时: %v\n", elapsed)
-	fmt.Printf("\n单个客户端初始化时间: %.3f ms\n", float64(elapsed0.Milliseconds()))
-	// fmt.Printf("单次毫秒: %.3f ms\n", float64(elapsed.Milliseconds())/1000)
-	fmt.Printf("服务器存储数据大小：%dB", len(data1_1))
-	// fmt.Printf("单次微妙: %d µs\n", elapsed.Microseconds()/100)
-	// fmt.Printf("单次秒: %.3f s\n", elapsed.Seconds()/100)
-	// fmt.Print(convertToSlice(result_final))
-	//检查部分洗牌信息
-	// fmt.Printf("检查每组洗牌结果是否不一致。12%t,13%t,23%t", !slicesEqual(ssclient.idxToSetIdx[1], ssclient2.idxToSetIdx[1]), !slicesEqual(ssclient.idxToSetIdx[1], ssclient2.idxToSetIdx[1]), !slicesEqual(ssclient.idxToSetIdx[1], ssclient2.idxToSetIdx[1]))
-	// for j := 0; j < 50; j++ {
-	// 	check_hint := make([]byte, hints_length)
-	// 	for i := uint32(0); i < 1488; i++ {
-	// 		num := ssclient.idxToSetIdx[i][j]
-	// 		real_id := i*1488 + num
-	// 		check_hint_ind := data1_1[real_id*480 : (real_id+1)*480]
-	// 		psetggm.FastXorInto(check_hint, check_hint_ind, hints_length)
-	// 	}
-	// 	// fmt.Print(check_hint)
-	// 	// fmt.Print(hints[0])
-	// 	// fmt.Printf("验证hint%d生成逻辑: %v\n", j, bytes.Equal(check_hint, ssclient.hints[j]))
-	// }
 }
 
 func (ssclient0 *SSMapClient) init_ssmclient(datas []byte) {
@@ -361,6 +368,47 @@ func (ssclient *SSMapClient) query_ssmdata(path_id int, data1_1 []byte) (result 
 	ssclient.idxToSetIdx, ssclient.setIdxToIdx = renew_idxs_map(pos, i0, num_arr, ssclient.idxToSetIdx, ssclient.setIdxToIdx)
 	return part_ans
 }
+func (ssclient *SSMapClient) query_ssmdata_part(path_id int, data1_1 []byte) (result []byte, loop1Time time.Duration, loop2Time time.Duration) {
+	i0, _, pos := find_Map_Index(path_id, ssclient.setIdxToIdx)
+	num_arr := swap_rand_map(nodenum)
+
+	// 记录第一个循环的时间
+	start1 := time.Now()
+	for j := uint32(0); j < uint32(nodenum); j++ {
+		if int(j) == i0 {
+			continue
+		}
+		num := ssclient.idxToSetIdx[j][pos]
+		real_id := j*uint32(nodenum) + num
+		query_data := data1_1[real_id*uint32(hints_length) : (real_id+1)*uint32(hints_length)]
+		psetggm.FastXorInto(ssclient.hints[pos], query_data, hints_length)
+	}
+	loop1Time = time.Since(start1)
+
+	part_ans := make([]byte, hints_length)
+	copy(part_ans, ssclient.hints[pos])
+
+	// 记录第二个循环的时间
+	start2 := time.Now()
+	for j := uint32(0); j < uint32(nodenum); j++ {
+		if int(j) == i0 {
+			continue
+		}
+		num := ssclient.idxToSetIdx[j][pos]
+		real_id := j*uint32(nodenum) + num
+		swap_id := j*uint32(nodenum) + ssclient.idxToSetIdx[j][num_arr[j]]
+		query_data := data1_1[real_id*uint32(hints_length) : (real_id+1)*uint32(hints_length)]
+		refresh_data := data1_1[swap_id*uint32(hints_length) : (swap_id+1)*uint32(hints_length)]
+		psetggm.FastXorInto(ssclient.hints[num_arr[j]], query_data, hints_length)
+		psetggm.FastXorInto(ssclient.hints[pos], refresh_data, hints_length)
+		psetggm.FastXorInto(ssclient.hints[num_arr[j]], refresh_data, hints_length)
+	}
+	loop2Time = time.Since(start2)
+
+	ssclient.idxToSetIdx, ssclient.setIdxToIdx = renew_idxs_map(pos, i0, num_arr, ssclient.idxToSetIdx, ssclient.setIdxToIdx)
+	return part_ans, loop1Time, loop2Time
+}
+
 func (ssclient *SSMapClient) update_ssmdata(path_id int, origin_data, new_data []byte) {
 	i0, _, pos := find_Map_Index(path_id, ssclient.setIdxToIdx)
 	// fmt.Printf("行%d列%d位置%d】", i0, i1, pos)
